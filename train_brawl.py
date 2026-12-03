@@ -38,10 +38,7 @@ if hasattr(torch, "set_num_interop_threads"):
 from sandbox import DuelEnv, Faction
 from agent import CardNet, compute_zero_sum_gae, load_cardnet_compatible
 
-# ==========================================
-# 0. 参数解析与运行配置
-# ==========================================
-parser = argparse.ArgumentParser(description="TCG-AI 多卡组自由混战 PPO 训练流水线")
+parser = argparse.ArgumentParser(description="TCG-AI 多阵营混战 PPO 训练脚本")
 parser.add_argument("--episodes", type=int, default=2000,
                     help="训练总对局轮数 (默认 2000 局)")
 parser.add_argument("--cards", type=str, default="cards_config.json",
@@ -101,9 +98,8 @@ if DEVICE.type == "cpu":
             torch.set_num_interop_threads(1)
         except RuntimeError:
             pass
-    print("[算力控制] 已启用后台静默优先级 (Below-Normal) 并严格限制 2 线程，绝不抢占前台与桌面资源。")
+    print("[算力控制] 已启用后台优先级并限制 2 线程。")
 
-# PPO 超参数
 LR = args.lr
 GAMMA = 0.99
 GAE_LAMBDA = 0.95
@@ -116,9 +112,7 @@ ROLLOUT_STEPS = 1024
 BATCH_SIZE = 128
 UPDATE_EPOCHS = 4
 
-# ==========================================
-# 1. 经验回放缓冲区 (Buffer)
-# ==========================================
+
 class RolloutBuffer:
     def __init__(self):
         self.clear()
@@ -128,9 +122,7 @@ class RolloutBuffer:
         self.log_probs, self.rewards, self.dones, self.values = [], [], [], []
         self.acting_players = []
 
-# ==========================================
-# 2. PPO 优化与更新器
-# ==========================================
+
 class PPOTrainer:
     def __init__(self, action_dim=29, obs_shape=DuelEnv.OBS_SHAPE):
         self.policy = CardNet(action_dim=action_dim, obs_shape=obs_shape).to(DEVICE)
@@ -241,9 +233,7 @@ class PPOTrainer:
         self.buffer.clear()
         return total_loss_accum / max(1, n_batches)
 
-# ==========================================
-# 3. 可视化图表生成 (三图看板)
-# ==========================================
+
 def generate_brawl_plots(metrics: dict):
     print("\n正在生成多阵营混战战绩分布看板...")
     plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS', 'sans-serif']
@@ -339,9 +329,7 @@ def generate_brawl_plots(metrics: dict):
     plt.close(fig)
     print(f"混战看板已导出至: {FIGURE_SAVE_PATH}")
 
-# ==========================================
-# 4. 主训练流程
-# ==========================================
+
 def main():
     print("=" * 70)
     print(f"TCG-AI 多阵营混战强化学习训练启动 (总对局: {TOTAL_EPISODES} 局)")
@@ -413,7 +401,7 @@ def main():
     signal.signal(signal.SIGINT, handle_sigint)
 
     for ep in range(1, TOTAL_EPISODES + 1):
-        # Balanced round-robin schedule so every faction and P0/P1 order gets equal coverage
+        # 按均衡循环赛程分配对手与先后手，保证各阵营场次一致
         f0, f1 = matchup_schedule[ep - 1]
 
         name0 = faction_names[f0]
@@ -534,7 +522,7 @@ def main():
                   f"Green Win: {avg_w2*100:5.1f}% | "
                   f"Avg Len: {np.mean(all_lengths[-report_freq:]):.1f}", flush=True)
                   
-            # Early stop if heavily imbalanced after 300 episodes
+            # 300 局后若出现极端失衡则提前停止，避免无效算力开销
             if ep >= 300:
                 winrates = [avg_w0, avg_w1, avg_w2]
                 max_wr = max(winrates)

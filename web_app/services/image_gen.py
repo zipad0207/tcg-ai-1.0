@@ -63,7 +63,6 @@ class ZImageTurboGenerator:
         return f"奇幻写实厚涂风格，{card_name}，{f_detail}，{action_desc}。色彩沉稳自然，构图居中，质感写实，画面纯净，无文字无水印无边框。"
 
     def build_prompt(self, card_name: str, faction: str, tags: list, dp: int) -> str:
-        # Use LLM as AI Art Director to conceive cinematic scene prompts
         saved_cfg = load_llm_config(_ROOT_DIR)
         ds_key = clean_secret(saved_cfg.get("deepseek_api_key")) or clean_secret(os.getenv("DEEPSEEK_API_KEY", ""))
         if ds_key:
@@ -118,7 +117,6 @@ class ZImageTurboGenerator:
         return self.build_prompt_template(card_name, faction, tags)
 
     def save_image_from_url(self, url: str, card_id: int) -> str:
-        """Downloads the image from URL and saves it locally as both WebP (high performance) and PNG."""
         root_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         images_dir = os.path.join(root_dir, "web_app", "static", "images", "cards")
         if not os.path.exists(images_dir):
@@ -149,7 +147,6 @@ class ZImageTurboGenerator:
             raise Exception(f"Failed to download image from {url}, status: {rsp.status_code}")
 
     def update_cards_config(self, card_id: int, image_url: str):
-        """Updates cards_config.json to permanently store the image_url."""
         root_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         config_path = os.path.join(root_dir, "cards_config.json")
         
@@ -171,7 +168,6 @@ class ZImageTurboGenerator:
             if updated:
                 atomic_write_json(config_path, cards_config, indent=4, ensure_ascii=False)
 
-                # Also refresh ui_export_data.json
                 try:
                     from export_ui_data import export_ui_data
                     export_ui_data(root_dir)
@@ -187,7 +183,6 @@ class ZImageTurboGenerator:
         if not self.api_key:
             raise ValueError("未检测到生图 API Key，请在右上角【AI 配置】中填入您的 SiliconFlow 密钥！")
 
-        # Prioritize SiliconFlow API
         if self.siliconflow_key:
             url = "https://api.siliconflow.cn/v1/images/generations"
             headers = {
@@ -201,7 +196,7 @@ class ZImageTurboGenerator:
                 "image_size": "1024x1024"
             }
             
-            # Retry loop for 429 rate limiting
+            # 触发 429 限频时按 30s 间隔重试
             import time
             max_retries = 5
             last_err = ""
@@ -226,7 +221,6 @@ class ZImageTurboGenerator:
             
             raise Exception(last_err)
 
-        # Fallback to DashScope if official key provided
         import dashscope
         dashscope.api_key = self.dashscope_key
         rsp = dashscope.ImageSynthesis.call(
@@ -244,7 +238,6 @@ class ZImageTurboGenerator:
             raise Exception(f"DashScope Error ({rsp.code}): {rsp.message}")
 
     def get_missing_cards(self) -> List[dict]:
-        """Finds all cards that lack an image or whose image file is missing locally."""
         root_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
         config_path = os.path.join(root_dir, "cards_config.json")
         missing = []
@@ -261,14 +254,12 @@ class ZImageTurboGenerator:
                         img_url = c.get("image_url", "")
                         has_file = False
                         
-                        # 1. Check if img_url points to a real file on disk (strip version query param ?v=)
                         if img_url:
                             clean_rel = img_url.split("?")[0].lstrip("/")
                             local_path = os.path.join(root_dir, "web_app", clean_rel)
                             if os.path.exists(local_path):
                                 has_file = True
 
-                        # 2. Check if webp or png already exists on disk by card ID
                         if not has_file and cid is not None:
                             webp_path = os.path.join(cards_dir, f"{cid}.webp")
                             png_path = os.path.join(cards_dir, f"{cid}.png")
@@ -293,7 +284,6 @@ class ZImageTurboGenerator:
         return missing
 
     def batch_generate_missing(self, progress_callback=None) -> dict:
-        """Sequentially generates images for all cards missing art."""
         missing = self.get_missing_cards()
         total = len(missing)
         results = []
@@ -363,9 +353,7 @@ class BackgroundArtQueue:
             pass
 
     def enqueue(self, cards: Optional[List[dict]] = None) -> dict:
-        """Enqueues cards for background art generation and starts the worker thread if not running."""
         with self.lock:
-            # If no cards specified, scan cards_config.json for truly missing cards
             if cards is None:
                 cards = self.generator.get_missing_cards()
 
@@ -374,7 +362,6 @@ class BackgroundArtQueue:
             for c in cards:
                 cid = c.get("id")
                 if cid is not None and cid not in self.queued_ids:
-                    # Skip if already exists on disk
                     webp_path = os.path.join(cards_dir, f"{cid}.webp")
                     png_path = os.path.join(cards_dir, f"{cid}.png")
                     if os.path.exists(webp_path) or os.path.exists(png_path):
@@ -463,12 +450,11 @@ class BackgroundArtQueue:
             }
 
     def wait_until_done(self, timeout: Optional[float] = None) -> bool:
-        """Blocks until current queue is empty, or timeout reached."""
         if self.worker_thread and self.worker_thread.is_alive():
             self.worker_thread.join(timeout=timeout)
             return not self.worker_thread.is_alive()
         return True
 
-# Global background queue singleton
+
 art_queue = BackgroundArtQueue()
 

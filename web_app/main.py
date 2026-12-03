@@ -13,13 +13,12 @@ from .services.card_printer import DeepSeekCardPrinter
 from .services.pipeline_runner import runner as pipeline_runner
 import asyncio
 
-# Ensure parent directory is in sys.path to import export_ui_data
 _root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _root_dir not in sys.path:
     sys.path.insert(0, _root_dir)
 from export_ui_data import export_ui_data
 
-# Ensure webp mime type is properly recognized on Windows
+# Windows 默认 MIME 表可能缺少 webp
 mimetypes.add_type("image/webp", ".webp")
 
 app = FastAPI(title="TCG-AI Studio")
@@ -37,7 +36,7 @@ async def add_no_cache_header(request, call_next):
     response = await call_next(request)
     path = request.url.path
     if path.startswith("/static/images/"):
-        # Allow aggressive browser caching for card images; updates are busted via ?v=timestamp
+        # 卡图允许长期缓存，更新时通过 ?v=时间戳 刷新
         response.headers["Cache-Control"] = "public, max-age=604800, immutable"
         if "Pragma" in response.headers:
             del response.headers["Pragma"]
@@ -66,7 +65,6 @@ def read_root():
 def get_ui_data():
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
-        # Dynamically refresh and export live metrics from training_metrics_brawl.json
         return export_ui_data(root_dir)
     except Exception as e:
         print(f"[get_ui_data] Live export error: {e}")
@@ -128,7 +126,6 @@ def generate_new_cards(req: GenerateCardsRequest):
 @app.post("/api/batch_generate_art")
 def batch_generate_art():
     try:
-        # Enqueue missing cards into background queue asynchronously (non-blocking)
         res = art_queue.enqueue()
         return {
             "success": True,
@@ -155,7 +152,6 @@ class LLMConfigRequest(BaseModel):
     deepseek_api_key: Optional[str] = ""
     image_api_key: Optional[str] = ""
     image_model: Optional[str] = "Tongyi-MAI/Z-Image-Turbo"
-    # Legacy fallbacks
     api_key: Optional[str] = ""
     base_url: Optional[str] = None
     model: Optional[str] = None
@@ -189,7 +185,6 @@ def get_llm_config():
         "image_key_masked": mask(image_key),
         "has_image_key": bool(image_key),
         "image_model": image_model,
-        # backwards compatibility
         "has_key": bool(deepseek_key),
         "api_key_masked": mask(deepseek_key)
     }
@@ -228,7 +223,6 @@ def save_llm_config(req: LLMConfigRequest):
             os.environ["DASH_SCOPE_API_KEY"] = img_key
     os.environ["IMAGE_MODEL"] = img_model
 
-    # Sync into global image_generator instance if available
     try:
         global image_generator
         if 'image_generator' in globals() and image_generator:
@@ -353,7 +347,7 @@ def save_custom_deck(req: CustomDeckRequest):
                         
             f_target = req.faction
             target_code = 1 if f_target == "Red" else (2 if f_target == "Blue" else 3)
-            f_names = {"Red": "🔴 赤红", "Blue": "🔵 蔚蓝", "Green": "🟢 翠绿"}
+            f_names = {"Red": "赤红", "Blue": "蔚蓝", "Green": "翠绿"}
 
             for cid in req.card_ids:
                 if cid not in card_db:
@@ -393,7 +387,6 @@ def save_custom_deck(req: CustomDeckRequest):
     with open(decks_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4, ensure_ascii=False)
 
-    # Sync active deck to custom_deck.json
     deck_path = os.path.join(root_dir, "custom_deck.json")
     with open(deck_path, "w", encoding="utf-8") as f:
         json.dump(data["decks"][idx], f, indent=4, ensure_ascii=False)
@@ -454,7 +447,6 @@ async def websocket_arena(websocket: WebSocket):
                 state = session.step(action_id)
                 await websocket.send_json({"type": "state", "data": state})
                 
-                # In Human vs AI: if it is now AI's turn (P1), let AI play
                 if session.mode == "pve":
                     while not session.done and session.env.current_player == 1 and (autoplay_task is None or autoplay_task.done()):
                         import asyncio
@@ -547,7 +539,6 @@ async def websocket_arena(websocket: WebSocket):
         traceback.print_exc()
         print(f"[Arena] Error in websocket loop: {e}")
 
-# ----------------- Pipeline Orchestrator API & WebSocket -----------------
 class PipelineStartRequest(BaseModel):
     mode: str = "tune_only"
     episodes: int = 3000
@@ -581,21 +572,19 @@ async def websocket_pipeline(websocket: WebSocket):
         asyncio.run_coroutine_threadsafe(queue.put(line), loop)
 
     pipeline_runner.subscribe(listener)
-    
-    # Send recent logs upon connection
+
     for line in pipeline_runner.logs[-80:]:
         await websocket.send_text(line)
 
     try:
         while True:
-            # Wait for either incoming message from client or queued log line
             msg_task = asyncio.create_task(websocket.receive_text())
             queue_task = asyncio.create_task(queue.get())
             done, pending = await asyncio.wait([msg_task, queue_task], return_when=asyncio.FIRST_COMPLETED)
             for p in pending:
                 p.cancel()
             if msg_task in done:
-                # Retrieve result to propagate WebSocketDisconnect when client disconnects
+                # 触发 result() 以在客户端断连时抛出 WebSocketDisconnect
                 _ = msg_task.result()
             if queue_task in done:
                 line = queue_task.result()

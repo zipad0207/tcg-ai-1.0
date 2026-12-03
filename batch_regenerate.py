@@ -117,7 +117,6 @@ def main():
 
         time.sleep(2.0)
 
-    # Final progress write
     final_info = {
         "current": total,
         "total": total,
@@ -133,7 +132,6 @@ def main():
     except Exception:
         pass
 
-    # Synchronize UI export data
     export_script = os.path.join(root_dir, "export_ui_data.py")
     if os.path.exists(export_script):
         import subprocess

@@ -217,7 +217,7 @@ class AutoBalancerTests(unittest.TestCase):
         self.assertEqual(ab.extract_card_list({"id": 103, "cost": 1}), [{"id": 103, "cost": 1}])
 
     def test_metrics_merging_mode_selection_and_null_zero_safety(self):
-        # max_dev = 3.0 <= 5.0 and merged pairwise = 6.0 <= 8.0 -> must select maintenance mode
+        # 综合偏离 3.0<=5.0 且双向合并两两偏离 6.0<=8.0 时应进入维持模式
         balanced_metrics = {
             "total_episodes": 100,
             "faction_stats": {
@@ -238,7 +238,7 @@ class AutoBalancerTests(unittest.TestCase):
         self.assertIn("全面平衡维持模式", prompt_sent)
         self.assertNotIn("轻量两两克制微调模式", prompt_sent)
 
-        # Edge cases: winrate=0.0, winrate=None, total_episodes=0
+        # 边界值：胜率为 0、None 或总局数为 0
         weird_metrics = {
             "total_episodes": 0,
             "faction_stats": {
@@ -252,7 +252,7 @@ class AutoBalancerTests(unittest.TestCase):
         self.assertEqual(summary["deviations"]["Red"], 50.0)
         self.assertEqual(summary["deviations"]["Blue"], 0.0)
 
-        # Target pairwise balance disabled (=0)
+        # 关闭两两对抗容差 (=0)
         sample = _make_sample_metrics()
         s_no_pair = ab._compute_balance_metrics(sample, 0.0)
         self.assertAlmostEqual(s_no_pair["effective_max_dev"], 11.11, places=2)
@@ -278,7 +278,7 @@ class AutoBalancerTests(unittest.TestCase):
             metrics_path = os.path.join(tmp, "metrics.json")
             out_path = os.path.join(tmp, "out.json")
             cards = _make_sample_cards()
-            cards["meta_version"] = 1  # non-list entry safety
+            cards["meta_version"] = 1  # 非列表元数据字段应安全跳过
             with open(cards_path, "w", encoding="utf-8") as f:
                 json.dump(cards, f, ensure_ascii=False)
             with open(metrics_path, "w", encoding="utf-8") as f:
@@ -286,22 +286,22 @@ class AutoBalancerTests(unittest.TestCase):
 
             llm_reply = json.dumps({
                 "modifications": [
-                    # 0-cost TEMP_MANA cards kept at 0 cost -> zero phantom update
+                    # 0 费纯临时法力卡维持 0 费时不计为有效变更
                     {"id": 917, "cost": 0, "tags": ["TEMP_MANA_2"]},
                     {"id": 920, "cost": 0, "tags": ["TEMP_MANA_1"]},
-                    # Normal 1-cost DRAW_1 spell cannot drop to 0 cost; SPELL base_dp forced to 0
+                    # 普通 1 费抽牌法术不得降至 0 费，且法术 base_dp 强制归零
                     {"id": 301, "cost": 0, "base_dp": 4, "def_spell_val": 0},
-                    # Weak faction (Red) tag nerf blocked + malformed cost null must not crash
+                    # 弱势阵营（赤红）词条削弱拦截，以及 cost=None 容错
                     {"id": 100, "cost": None, "tags": ["FORTIFY_2"]},
                     {"id": 103, "cost": 1, "atk_spell_val": 2},
-                    # String id + duplicate entry should apply only once (4 -> 3, not 4 -> 2)
+                    # 字符串 ID 与重复条目只应按单次步长生效（4 -> 3）
                     {"id": "300", "base_dp": 1},
                     {"id": 300, "base_dp": 1},
-                    # High-cost low-DP minion: cost 7->8 with base_dp=3 unchanged stays 3
+                    # 高费低身材随从仅加费时，不应被顺带抬高 base_dp
                     {"id": 200, "cost": 8, "base_dp": 3},
-                    # High-cost low-DP minion: nerfing below floor stays 4 (not reversed to 5)
+                    # 削弱目标低于下限时保持原值 4，不能反向加强为 5
                     {"id": 201, "base_dp": 2},
-                    # Dual card (Red+Green): Red weak, Green OP -> allowed to nerf
+                    # 红绿双色卡：红弱绿强时允许削弱（步长限制 4 -> 5）
                     {"id": 600, "cost": 6},
                 ]
             })
@@ -321,12 +321,12 @@ class AutoBalancerTests(unittest.TestCase):
             self.assertEqual(by_id[301]["cost"], 1)
             self.assertEqual(by_id[301]["base_dp"], 0)
             self.assertEqual(by_id[100]["tags"], ["RUSH", "FORTIFY_2"])
-            self.assertEqual(by_id[103]["atk_spell_val"], 3)  # weak faction Red nerf blocked
-            self.assertEqual(by_id[300]["base_dp"], 3)  # deduplicated + step limited 4->3
+            self.assertEqual(by_id[103]["atk_spell_val"], 3)
+            self.assertEqual(by_id[300]["base_dp"], 3)
             self.assertEqual(by_id[200]["cost"], 8)
-            self.assertEqual(by_id[200]["base_dp"], 3)  # no stealth buff
-            self.assertEqual(by_id[201]["base_dp"], 4)  # no direction reversal
-            self.assertEqual(by_id[600]["cost"], 5)  # step limited 4->5
+            self.assertEqual(by_id[200]["base_dp"], 3)
+            self.assertEqual(by_id[201]["base_dp"], 4)
+            self.assertEqual(by_id[600]["cost"], 5)
             self.assertEqual(out["meta_version"], 1)
 
             tabu_path = os.path.join(tmp, "balancer_tabu_list.json")
@@ -348,16 +348,16 @@ class AutoBalancerTests(unittest.TestCase):
                 json.dump(_make_sample_cards(), f, ensure_ascii=False)
             with open(metrics_path, "w", encoding="utf-8") as f:
                 json.dump(_make_sample_metrics(), f, ensure_ascii=False)
-            # 300 is on cooldown (wait=2 -> decremented to 1)
+            # 300 处于禁忌冷却期 (wait=2 -> 递减为 1)
             with open(tabu_path, "w", encoding="utf-8") as f:
                 json.dump({"300": 2}, f)
 
-            # 2 non-tabu candidates that are both rejected/no-op, plus 1 tabu candidate 300
+            # 非禁忌候选均被拦截时，应触发破禁机制放行 300
             llm_reply = json.dumps({
                 "modifications": [
-                    {"id": 100, "cost": 4},       # blocked by Red weak_factions
-                    {"id": 103, "tags": ["ATTACK_ONLY"]},  # blocked by Red weak_factions (added drawback)
-                    {"id": 300, "cost": 3},       # on tabu -> must be unlocked via aspiration!
+                    {"id": 100, "cost": 4},
+                    {"id": 103, "tags": ["ATTACK_ONLY"]},
+                    {"id": 300, "cost": 3},
                 ]
             })
             fake_client = FakeClient([llm_reply])
@@ -371,7 +371,7 @@ class AutoBalancerTests(unittest.TestCase):
             green_300 = [c for c in out["Green"] if c["id"] == 300][0]
             self.assertEqual(green_300["cost"], 3)
 
-            # Test content=None does not crash or overwrite existing tabu
+            # 模型返回 content=None 时不得报错或覆盖禁忌表
             fake_none = FakeClient([None])
             with patch.object(ab, "DEEPSEEK_API_KEY", "sk-test-valid"), \
                  patch.object(ab, "OpenAI", return_value=fake_none), \
@@ -389,7 +389,7 @@ class AutoBalancerTests(unittest.TestCase):
             with open(metrics_path, "w", encoding="utf-8") as f:
                 json.dump(_make_sample_metrics(), f, ensure_ascii=False)
 
-            # Missing metrics must exit before calling OpenAI
+            # 缺少遥测文件时应在调用接口前直接退出
             fake_unused = FakeClient([])
             with patch.object(ab, "DEEPSEEK_API_KEY", "sk-test-valid"), \
                  patch.object(ab, "OpenAI", return_value=fake_unused), \
@@ -398,7 +398,7 @@ class AutoBalancerTests(unittest.TestCase):
             self.assertEqual(len(fake_unused.calls), 0)
             self.assertFalse(os.path.exists(nested_out))
 
-            # Truncated JSON with broken first object + valid second object + tag reorder only on 100
+            # 截断 JSON 中应跳过损坏对象、忽略纯词条重排，并恢复后续有效项
             truncated_raw = '{"modifications": [{"id": 300, "cost": {"broken"}, {"id": 100, "tags": ["FORTIFY_2", "RUSH"]}, {"id": "301", "cost": 2}]}'
             fake_trunc = FakeClient([truncated_raw])
             with patch.object(ab, "DEEPSEEK_API_KEY", "sk-test-valid"), \
@@ -410,23 +410,21 @@ class AutoBalancerTests(unittest.TestCase):
             with open(nested_out, "r", encoding="utf-8") as f:
                 out = json.load(f)
             by_id = {c["id"]: c for k, v in out.items() if isinstance(v, list) for c in v}
-            self.assertEqual(by_id[100]["tags"], ["RUSH", "FORTIFY_2"])  # pure reorder ignored
-            self.assertEqual(by_id[301]["cost"], 2)  # recovered from truncated response
+            self.assertEqual(by_id[100]["tags"], ["RUSH", "FORTIFY_2"])
+            self.assertEqual(by_id[301]["cost"], 2)
 
-            # Top-level JSON array response also parses cleanly
             self.assertEqual(json.loads(ab.clean_json_response('[{"id": 300, "cost": 3}]')), [{"id": 300, "cost": 3}])
 
     def test_real_repo_cards_metrics_and_sandbox_compatibility(self):
         real_cards_path = os.path.join(ROOT_DIR, "cards_config.json")
         real_metrics_path = os.path.join(ROOT_DIR, "training_metrics_brawl.json")
         if not (os.path.exists(real_cards_path) and os.path.exists(real_metrics_path)):
-            self.skipTest("Repo data files not present")
+            self.skipTest("仓库数据文件不存在")
 
         from sandbox import DuelEnv, Faction
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = os.path.join(tmp, "tuned_real.json")
-            # Pick a real Green card (312 翠绿幼苗) and real 0-cost Neutral (917)
             llm_reply = json.dumps({
                 "modifications": [
                     {"id": 917, "cost": 0, "tags": ["TEMP_MANA_2"]},
@@ -443,14 +441,13 @@ class AutoBalancerTests(unittest.TestCase):
             self.assertIn("本阵营实战高频出牌 Top 5", prompt)
             self.assertLess(len(prompt), 80000)
 
-            # Verify DuelEnv loads the tuned output without error
             env = DuelEnv(p0_faction=Faction.RED, p1_faction=Faction.GREEN, cards_path=out_path)
             self.assertEqual(env.card_database[917].cost, 0)
             obs = env.reset()
             self.assertEqual(obs.shape, env.obs_shape)
 
     def test_shared_common_helpers_and_web_services(self):
-        # 1. extract_valid_tags & enforce_temp_mana_cost
+        # 1. 公共词条解析与纯临时法力费用校验
         self.assertEqual(
             tc.extract_valid_tags({"tags": [" rush ", "FORTIFY_X", "DRAW_0"], "keyword_values": {"FORTIFY": 3}}),
             ["RUSH", "FORTIFY_3"],
@@ -458,7 +455,7 @@ class AutoBalancerTests(unittest.TestCase):
         self.assertEqual(tc.enforce_temp_mana_cost("SPELL", 2, 0, 0, ["TEMP_MANA_1"]), (0, True))
         self.assertEqual(tc.enforce_temp_mana_cost("SPELL", 2, 2, 0, ["TEMP_MANA_1"]), (2, False))
 
-        # 2. DeepSeekCardPrinter loads llm_config.json and uses DeepSeek base_url/model
+        # 2. DeepSeekCardPrinter 配置加载与生卡规则校验
         from web_app.services.card_printer import DeepSeekCardPrinter
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = os.path.join(tmp, "llm_config.json")
@@ -477,7 +474,6 @@ class AutoBalancerTests(unittest.TestCase):
                 self.assertEqual(printer.base_url, "https://api.deepseek.com")
                 self.assertEqual(printer.model, "deepseek-flash")
 
-                # Verify generate_new_cards reloads config and enforces TEMP_MANA cost
                 fake_reply = json.dumps({"cards": [{"name": "测试涌动", "card_type": "SPELL", "cost": 3, "base_dp": 0, "atk_spell_val": 0, "def_spell_val": 0, "tags": ["temp_mana_1", "draw_0"]}]})
                 fake_client = FakeClient([fake_reply])
                 with patch("web_app.services.card_printer.OpenAI", return_value=fake_client):
@@ -486,7 +482,7 @@ class AutoBalancerTests(unittest.TestCase):
                 self.assertEqual(res["cards"][0]["cost"], 0)
                 self.assertEqual(res["cards"][0]["tags"], ["TEMP_MANA_1"])
 
-        # 3. save_llm_config preserves custom model/base_url when UI doesn't pass them
+        # 3. 前端未传自定义 model/base_url 时应保留原配置
         import web_app.main as web_main
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = os.path.join(tmp, "llm_config.json")
@@ -501,7 +497,7 @@ class AutoBalancerTests(unittest.TestCase):
             self.assertEqual(saved["model"], "custom-model")
             self.assertEqual(saved["deepseek_api_key"], "sk-new")
 
-        # 4. PipelineRunner blocks start when only SILICONFLOW_API_KEY exists for api.deepseek.com
+        # 4. 仅存在生图密钥时不应放行 DeepSeek 流水线启动
         from web_app.services.pipeline_runner import PipelineRunner
         with tempfile.TemporaryDirectory() as tmp:
             runner = PipelineRunner()
@@ -511,7 +507,7 @@ class AutoBalancerTests(unittest.TestCase):
                     res = runner.start()
                     self.assertFalse(res["success"])
 
-        # 5. export_ui_data & check_balance_status share unified bidirectional pairwise math
+        # 5. export_ui_data 与 check_balance_status 共用双向两两对局口径
         import export_ui_data
         import pipeline_orchestrator as po
         with tempfile.TemporaryDirectory() as tmp:

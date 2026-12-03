@@ -268,14 +268,14 @@ def evaluate():
             )
             print("\n" + board_str)
         else:
-            print(f"👉 [第 {acting_turn:02d} 回合] {f_name} 动作: {action_desc} (余法力: {p_obj.mana}/{p_obj.max_mana})")
+            print(f"[第 {acting_turn:02d} 回合] {f_name} 动作: {action_desc} (余法力: {p_obj.mana}/{p_obj.max_mana})")
 
     winner_idx = env.winner if env.winner is not None else (0 if env.players[0].score >= env.WIN_SCORE else 1)
     winner = f"{p0_tag} ({p0_style})" if winner_idx == 0 else f"{p1_tag} ({p1_style})"
-    print("\n" + "="*80)
-    print(f"🏁 对局结算完毕！获胜方: 【{winner}】")
-    print(f"最终比分: {p0_tag} {env.players[0].score} : {env.players[1].score} {p1_tag} (总回合数: {env.turn_count} 轮)")
-    print("="*80)
+    print("\n" + "-" * 80)
+    print(f"对局结束，获胜方: {winner}")
+    print(f"最终比分: {p0_tag} {env.players[0].score} : {env.players[1].score} {p1_tag} (总回合数: {env.turn_count})")
+    print("-" * 80)
 
 
 if __name__ == "__main__":

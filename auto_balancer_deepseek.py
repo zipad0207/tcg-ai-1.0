@@ -67,7 +67,7 @@ def _strip_cards_for_prompt(cards_data: dict, card_in_decks: dict = None) -> dic
 
 
 def _build_active_deck_context(decks_data: dict, cards_data: dict) -> tuple:
-    """Summarize each faction's active 30-card roster and map card_id -> {faction: count}."""
+    """汇总各阵营现役 30 张卡表并构建 card_id -> {阵营: 张数} 映射。"""
     if not isinstance(decks_data, dict) or not decks_data:
         return {}, ""
 
@@ -218,7 +218,7 @@ def run_deepseek_balance_and_expand(metrics_data: dict, cards_data: dict, client
       - 阶梯式平衡逻辑（避免死砍身材）：
         1. 常规调整：优先通过适度提高费用 (+1 费) 或小幅下调身材 (-1~2 DP) 进行平滑抑制；
         2. 转向词条平衡：若发现削弱身材收效甚微，或者身材已达到该费用的合理底线（6费 >= 4 DP, 7~8费 >= 5 DP, 9费 >= 6 DP），说明问题根源在于机制而非白值，此时应果断转向削弱或剥离过于强势的词条（如剥离 BONUS_SCORE_1、将 RUSH 突袭改为蓄势、将双抽/双跳下调为单抽/单跳）；
-        3. 坚决杜绝畸形面板：绝对禁止在保留霸道词条的同时，盲目把高费随从一路砍到 1~2 DP！""")
+        3. 避免畸形面板：保留高价值词条的同时，不得把高费随从直接砍到 1~2 DP。""")
 
     under_instructions = []
     for f, wr, diff in underperforming:
@@ -252,8 +252,8 @@ def run_deepseek_balance_and_expand(metrics_data: dict, cards_data: dict, client
     if effective_max_dev >= severe_threshold:
         mode_banner = f"【大幅数值调整模式 (含两两克制严重失衡) | 综合最大偏离度: {effective_max_dev:.1f}% >= {severe_threshold:.1f}% (总偏离: {max_dev:.1f}%, 两两最大偏离: {max_pairwise_dev:.1f}%)】"
         balance_instructions = f"""
-### 【大幅数值调整说明 (Major Overhaul)】
-当前阵营间存在严重失衡或极端对局克制（综合最大偏离度 {effective_max_dev:.1f}% >= {severe_threshold:.1f}%）。
+### 大幅数值调整说明
+当前阵营间存在明显失衡或对局克制过强（综合最大偏离度 {effective_max_dev:.1f}% >= {severe_threshold:.1f}%）。
 必须重点针对【两两对抗压制对局】及失衡阵营的关键卡牌进行实质性数值微调：
 1. **调整规模（强制硬性要求）**：必须针对性调整 4 ~ 6 张核心卡牌（严禁仅调整 1~2 张！必须包含至少 2 张强势阵营核心削弱牌与至少 2 张弱势阵营补强牌）。
 2. **两两克制失衡修正专项（核心重点）**：
@@ -360,9 +360,9 @@ def run_deepseek_balance_and_expand(metrics_data: dict, cards_data: dict, client
    - `SACRIFICE_1_KILL_1`：献祭己方一名单位，强制消灭敌方一名单位。
    - `ATTACK_ONLY`：限定只能打入进攻区。
    - `DRAW_X` / `RAMP_X` / `TEMP_MANA_X` / `DISCARD_X`：常规法术/战吼词条。
-6. **严禁恶性完爆（Anti-Strict-Outclassing Rule，绝对红线）**：
+6. **避免同费上位替代**：
 {OUTCLASSING_RULE_BODY}
-7. **严禁极度亏模废牌（Anti-Deficit Rule，全费用通用绝对红线）**：
+7. **避免低效亏模单卡**：
 {DEFICIT_RULE_BODY}
    - 平衡调整核心原则：
      在削弱胜率过高的卡牌时，若剥离了其突袭（RUSH）或核心词条，绝不能把数值留在残缺低位使其沦为亏模白板废卡！若去掉核心词条，必须同步补足基础身材；若压低身材，必须保留功能性机制或降费。
@@ -789,12 +789,12 @@ def main():
         non_tabu, updated_pool, id_index, weak_factions, tabu_list
     )
 
-    # Aspiration Criterion: unlock Tabu cards if non-Tabu candidates yield 0 changes or <2 during severe imbalance.
+    # 非冷却候选全部被拒或严重失衡下生效不足 2 张时，解除 Tabu 冷却防止调优停滞
     if tabu_skipped and (
         applied_cards_count == 0
         or (applied_cards_count < 2 and effective_max_dev >= args.severe_threshold)
     ):
-        print(f"  [特赦准则激活 (Aspiration Criterion)] 触发 Tabu 特赦解除保护，强制采纳 {len(tabu_skipped)} 张冷却中卡牌的必要数值调整，防止系统死锁！")
+        print(f"  [Tabu 特赦] 解除冷却限制，采纳 {len(tabu_skipped)} 张冷却中卡牌的数值调整。")
         extra_cards, extra_fields = _apply_candidates(
             tabu_skipped, updated_pool, id_index, weak_factions, tabu_list
         )

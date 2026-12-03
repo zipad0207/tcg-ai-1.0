@@ -74,9 +74,6 @@ def run_command_safe(cmd: list) -> subprocess.CompletedProcess:
     cflags = 0x00004000 if sys.platform == "win32" else 0
     return subprocess.run(cmd, check=True, env=get_subprocess_env(), creationflags=cflags)
 
-# ==============================================================================
-# Phase 1: 卡牌扩展设计
-# ==============================================================================
 def step1_print_expansion_pack(cards_file: str, metrics_file: str, pack_name: str, theme: str, auto_art: bool = True) -> Tuple[dict, List[dict]]:
     print("\n" + "═" * 80)
     print(f"【阶段一】卡牌扩展设计: 《{pack_name}》 (主题: {theme})")
@@ -112,7 +109,7 @@ def step1_print_expansion_pack(cards_file: str, metrics_file: str, pack_name: st
   * 胜率相对偏低的阵营为 {weakest_name} ({weakest_wr:.1f}%)，需重点强化其针对快攻冲击与高身材随从的防御、解场与资源润滑手段；
   * 居中阵营 {mid_name} ({mid_wr:.1f}%) 表现相对平稳，需丰富其中期战术选择与反击手段；
   * 胜率相对偏高的阵营 {strongest_name} ({strongest_wr:.1f}%) 体系成熟，需提供非极端的多元打法与中后期变奏；
-  * 双色卡作为桥梁，促进三大阵营攻防克制闭环。
+  * 双色卡作为阵营桥梁，补充三大阵营的攻防克制关系。
 """
         except Exception as e:
             telemetry_summary = f"遥测读取解析异常 ({e})，将使用默认均衡诊断。"
@@ -133,17 +130,17 @@ def step1_print_expansion_pack(cards_file: str, metrics_file: str, pack_name: st
    - 【赤红 (Red)】：6 张 (4 随从 + 2 法术，包含 1 张双色卡)
    - 【蔚蓝 (Blue)】：6 张 (4 随从 + 2 法术，包含 1 张双色卡)
    - 【翠绿 (Green)】：6 张 (4 随从 + 2 法术，包含 1 张双色卡)
-   - 双色卡（红蓝 4xx、蓝绿 5xx、红绿 6xx）互相融合两色机制，形成互补闭环。
+   - 双色卡（红蓝 4xx、蓝绿 5xx、红绿 6xx）融合两色机制，形成互补。
 2. **中立通用卡牌 (共 3 张)**：
    - 【中立 (Neutral)】：**恰好 3 张新卡**（建议为 2 张随从 + 1 张法术，或 3 张随从）；
    - 定位：全阵营通用功能组件，重点承担过牌（DRAW）、通用阻挡（FORTIFY）、临时润滑或针对性环境对策；
    - `factions` 字段必须为 `["Neutral"]`，`is_dual` 为 `false`。
-3. **践行【缺啥补啥】原则**：
+3. **针对短板补强**：
    - 针对当前胜率相对弱势的阵营，重点补充中前期护盾反击、有效控场随从与解场手段；
    - 针对攻势单一或依赖极端打法的阵营，提供多元化战术、优质配合与中期突破点；
    - 针对跳费或成长阵营，补充平滑过渡的驻防随从或法力/抽牌润滑组件；
-   - 双色卡（红蓝 4xx、蓝绿 5xx、红绿 6xx）互相融合两色机制，形成互补闭环。
-4. **机制牌与白板牌的黄金配比（重要核心法则）**：
+   - 双色卡（红蓝 4xx、蓝绿 5xx、红绿 6xx）融合两色机制，形成互补。
+4. **机制牌与白板牌配比**：
    - **不能张张都是词条怪，可以有白板傻大个，但绝不能全是白板！**
    - **机制牌（带 1~2 个合法词条，填入 tags 数组）**：应占卡牌总数的大多数（约 60%~75%，全套 21 张中约 13~16 张），负责承载阵营特色、解场、突袭、过牌、亡语、跳费等核心战术；
    - **纯数值/白板牌（无词条，tags 填空数组 []）**：应保留合理比例（约 25%~35%，全套 21 张中约 5~8 张），允许身材扎实的「白板傻大个随从」以及纯直伤/纯护盾法术；
@@ -168,24 +165,11 @@ def step1_print_expansion_pack(cards_file: str, metrics_file: str, pack_name: st
    - 随从费用 (cost) 1~8 费，基础战力 (base_dp) 1~8 点；法术 base_dp 必须为 0；
    - 法术若为直接伤害填入 atk_spell_val，若为护盾填入 def_spell_val；
    - 绝不允许捏造未列入上述清单的非法词条。
-7. **严禁恶性完爆（Anti-Strict-Outclassing Rule，绝对红线）**：
-   - 严禁出现同阵营、同费用区间的绝对完爆（Strictly Worse / Outclassed）！
-   - 绝不允许设计出一张新牌在费用相同的情况下，身材、词条以及机制全维度完全碾压现有卡牌（例如同为 3 费，一张 3 DP 生 1/1 且攻守兼备，另一张 1 DP 生 1/1 且仅能进攻，这属于绝对恶性完爆）；
-   - 同费卡牌之间必须有明确的属性权衡或功能差异（如高攻脆皮 vs 稳健肉盾、即时冲锋 vs 亡语后劲、单点突破 vs 横向多体），确保每张卡具有不可替代的战术生态位。
-8. **严禁极度亏模废牌（Anti-Deficit Rule，全费用通用绝对红线）**：
-   - 规则不限于高费，严禁在任何费用区间（无论是 1~4 费低中费，还是 5~8+ 费高费）设计或修改出「身材/数值极度亏模且缺乏强力词条机制补偿」的垃圾废牌！
-   - 随从身材模型基准：
-     a. 纯白板随从（无任何词条）：必须严格遵守超模身材补偿基准线，底线为 DP >= 费用 + 1（例如 1费白板 >= 2 DP，2费白板 >= 3 DP，3费白板 >= 4 DP，4费白板 >= 5 DP，5费白板 >= 6 DP，6费白板 >= 7~8 DP，7费白板 >= 8~9 DP，8费白板 >= 9~10 DP）。绝对严禁出现 1费1DP、2费2DP、3费3DP、4费4DP 甚至 7~8费5DP 这类没有任何词条还严重亏模的废卡！
-     b. 亏模随从（DP <= 费用）：必须携带足够强力或关键的战术词条（如 RUSH、FORTIFY、DEGRADE、BONUS_SCORE、DEATH_DRAW、SPAWN 等）作为亏模补偿。若 DP < 费用 - 1，其机制价值必须极其扎实，严禁低数值白板！
-   - 法术数值模型基准：
-     纯数值法术的总点数必须合理匹配费用（基础标准通常为 点数 >= 费用 * 1.5 到 2，如 1费直伤 2、2费直伤 3~4、3费护盾 5~6）。严禁出现 3 费仅提供 3 点护盾且无任何词条/跳费效果的极度亏模法术！
-   - **严禁“倒亏法力”与逻辑错乱的法力法术（绝对核心红线，违者直接判废）：**
-     - `TEMP_MANA_X` 为当前回合临时获得的法力水晶（打出当回合生效，如同炉石传说幸运币或激活）。
-     - **纯临时法力法术**（仅包含 `TEMP_MANA_X`，无直伤、无护盾、无抽牌）：其法力消耗 (cost) **必须严格小于获得的临时法力数值**！标准设计只能是 **0 费消耗获得 1~2 点临时法力**（用于前期抢节奏、打连携爆发）；
-     - **绝对严禁出现 `cost >= TEMP_MANA` 的反智倒亏设计**（例如：绝对严禁设计出「5 费法术仅提供 TEMP_MANA_2」、「2 费法术仅提供 TEMP_MANA_1」这种花更多费用换取更少临时法力、净亏费用还白白浪费手牌的荒谬智商税废卡）！
-     - 若一张法术的费用较高（如 2~5 费）且带有 `TEMP_MANA`，它必须作为高价值复合收益的返费润滑手段（例如：带有直伤打怪 `atk_spell_val`、强力护盾 `def_spell_val`，或者配合抽牌 `DRAW_2`），**绝不允许高费单挂一个 `TEMP_MANA` 却毫无其他任何正面效果**！
-   - 平衡调整核心准则：
-     在削弱胜率过高的卡牌时，若剥离了其突袭（RUSH）或核心词条，绝不能把数值留在残缺低位使其沦为亏模白板废卡！若去掉核心词条，必须同步补足基础身材；若压低身材，必须保留功能性机制或降费。
+7. **避免同费上位替代**：
+{OUTCLASSING_RULE_BODY}
+8. **避免低效亏模单卡**：
+{DEFICIT_RULE_BODY}
+   - 削弱单卡若剥离突袭或核心词条，应同步补足身材或调整费用，避免沦为纯白板低效卡。
 
 ### 3. 输出格式要求：
 必须严格输出纯 JSON 对象，字段名称必须统一使用 "tags"（数组），严禁使用 keywords！
@@ -422,16 +406,13 @@ def step1_print_expansion_pack(cards_file: str, metrics_file: str, pack_name: st
 
     return current_pool, final_pack
 
-# ==============================================================================
-# Phase 2: 初始 30 张预构筑
-# ==============================================================================
 def step2_generate_prebuild_decks(cards_file: str, decks_file: str, new_cards: Optional[list] = None):
-    print("\n" + "═" * 80)
+    print("\n" + "-" * 72)
     if new_cards and os.path.exists(decks_file):
-        print("【阶段二】基于成熟基底与阵营痛点，执行新卡定向增量换入 (Pain-Point Incremental Substitution)")
+        print("【阶段二】结合扩展新卡执行增量换卡")
     else:
         print("【阶段二】生成各阵营 30 张初始套牌构筑")
-    print("═" * 80)
+    print("-" * 72)
 
     deck_builder_script = resolve_path("deck_builder_deepseek.py")
     cmd = [
@@ -453,9 +434,6 @@ def step2_generate_prebuild_decks(cards_file: str, decks_file: str, new_cards: O
     run_command_safe(cmd)
     print("  [完成] 套牌构筑已更新至 decks_config.json")
 
-# ==============================================================================
-# Phase 3: PPO 智能体卡组微调
-# ==============================================================================
 def step3_ppo_deck_evolution(cards_file: str, decks_file: str, generations: int = 20, games_per_gen: int = 50, samples: int = 15):
     print("\n" + "═" * 80)
     print(f"【阶段三】PPO 策略卡组自适应微调 | 代数: {generations} 代 | 采样: {samples} 次")
@@ -475,9 +453,6 @@ def step3_ppo_deck_evolution(cards_file: str, decks_file: str, generations: int 
     run_command_safe(cmd)
     print("  [完成] 卡组自适应微调已更新至 decks_config.json")
 
-# ==============================================================================
-# Phase 4: 多阵营对战遥测审计 (PPO 真强化学习演化)
-# ==============================================================================
 def step4_run_brawl_audit(cards_file: str, decks_file: str, metrics_file: str, episodes: int = 3000, eval_only: bool = False) -> dict:
     print("\n" + "═" * 80)
     print(f"【阶段四】多阵营实机对战遥测 (对局规模: {episodes} 局 | PPO 强化学习: {'关 (纯评估)' if eval_only else '开 (梯度反向传播与模型权重更新)'})")
@@ -514,9 +489,6 @@ def step4_run_brawl_audit(cards_file: str, decks_file: str, metrics_file: str, e
     print("─" * 60)
     return metrics
 
-# ==============================================================================
-# Phase 5: 胜率偏离度判定与数值微调
-# ==============================================================================
 def check_balance_status(metrics: dict, target_tolerance: float = 5.0, target_pairwise_tolerance: float = 5.0) -> Tuple[bool, float, float, float]:
     f_stats = metrics.get("faction_stats", {})
     summary = compute_pairwise_matchups(metrics)
@@ -583,9 +555,6 @@ def step5_deepseek_rebalance_cards(cards_file: str, metrics_file: str, target_ba
     run_command_safe(cmd)
     print("  [完成] 卡牌数值与费用调整完毕并保存至 cards_config.json")
 
-# ==============================================================================
-# Phase 6: 导出分析看板与对比图表
-# ==============================================================================
 def step6_export_reports_and_charts(cards_file: str, metrics_file: str, history_records: list):
     print("\n" + "═" * 80)
     print("【阶段六】导出分析数据与可视化对比图表")
@@ -681,11 +650,8 @@ def step6_export_reports_and_charts(cards_file: str, metrics_file: str, history_
     except Exception as e:
         print(f"  [警告] 对比大屏图表生成异常: {e}")
 
-# ==============================================================================
-# Main 流水线总控入口
-# ==============================================================================
 def main():
-    parser = argparse.ArgumentParser(description="TCG-AI 全自动扩展包印制与平衡调优流水线 (Pipeline Orchestrator)")
+    parser = argparse.ArgumentParser(description="TCG-AI 多阵营扩展包生成与平衡调优流水线")
     parser.add_argument("--pack-name", type=str, default="新补充包", help="扩展包名称")
     parser.add_argument("--theme", type=str, default="根据环境数据调试", help="设计主题")
     parser.add_argument("--episodes", type=int, default=3000, help="每轮对局规模 (默认 3000 局，保证样本充分)")
@@ -748,7 +714,7 @@ def main():
     else:
         print("\n[*] 跳过印卡阶段，沿用当前卡池。")
 
-    # 2. 阶段二：初始预构筑 (若印制了新扩展包，进行痛点增量换卡升级)
+    # 阶段二：初始预构筑或增量换卡
     if not args.skip_print:
         step2_generate_prebuild_decks(cards_file, decks_file, new_cards=final_pack)
     else:
@@ -785,7 +751,7 @@ def main():
 
         for attempt in range(1, deck_attempts + 1):
             print("\n" + "─" * 70)
-            print(f"  ▶ [卡组自适应] 第 {attempt} / {deck_attempts} 次微调")
+            print(f"  -> [卡组自适应] 第 {attempt} / {deck_attempts} 次微调")
             print("─" * 70)
 
             # 3A: PPO 智能体调构筑 (增量演化)

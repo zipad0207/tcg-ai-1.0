@@ -70,7 +70,6 @@ class DeepSeekCardPrinter:
             "Neutral": "中立：过牌（DRAW_X）、通用攻防辅助"
         }.get(faction, f"{faction} 阵营")
 
-        # Extract current card names to avoid duplicates
         existing_names = set()
         for f_cards in cards_config.values():
             if isinstance(f_cards, list):
@@ -103,7 +102,7 @@ class DeepSeekCardPrinter:
    - 白板随从基准身材: DP >= 费用 + 1
    - 亏模随从（DP <= 费用）必须有强力词条补偿
    - 法术点数匹配费用（如 1费打2，2费打3~4，3费打5或附带过牌）
-   - 【严禁倒亏法力与负收益废卡（绝对红线）】：TEMP_MANA_X 代表当回合临时获得 X 点法力（如激活、幸运币）。纯临时法力法术费用必须为 0 费（如 0 费获得 1~2 临时法力）；绝对严禁生成「cost >= TEMP_MANA 数值」（如 5 费只给 2 临时法力）这类花钱买更少钱、倒亏法力还亏手牌的反智废卡！若法术费用 >= 2 且带有 TEMP_MANA，必须附带直伤、护盾或过牌（DRAW）等高额复合收益。
+   - 禁止负收益临时法力法术：TEMP_MANA_X 代表当回合临时获得 X 点法力。纯临时法力法术必须为 0 费（如 0 费获得 1~2 点临时法力），禁止生成费用 >= 临时法力收益且无其他效果的法术；若法术费用 >= 2 且携带 TEMP_MANA，必须附带直伤、护盾或抽牌等复合收益。
 4. 单张卡字段定义:
    - "name": 中文卡牌名
    - "card_type": "MINION" 或 "SPELL"
@@ -146,7 +145,6 @@ class DeepSeekCardPrinter:
         if not new_cards_list:
             raise ValueError("DeepSeek 未返回有效的新卡列表")
 
-        # Assign IDs and validate
         default_starts = {"Red": 100, "Blue": 200, "Green": 300, "Neutral": 900}
         def_start = default_starts.get(faction, 100)
         existing_faction_cards = cards_config.get(faction, [])
@@ -179,7 +177,6 @@ class DeepSeekCardPrinter:
             }
             approved_cards.append(final_card)
 
-        # Update cards_config.json
         if faction not in cards_config:
             cards_config[faction] = []
         cards_config[faction].extend(approved_cards)

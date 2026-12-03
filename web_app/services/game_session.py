@@ -3,7 +3,6 @@ import sys
 import json
 import torch
 
-# Ensure we can import from the parent directory
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 from sandbox import DuelEnv, Faction
 from agent import CardNet, load_cardnet_compatible
@@ -141,16 +140,14 @@ class GameSession:
         
         self.obs, reward, self.done, info = self.env.step(action)
         
-        # 记录献祭斩杀/舍身自爆事件日志
         sac_ev = info.get("sacrifice_event") if isinstance(info, dict) else None
         if sac_ev:
             lane_name = "【左路】" if sac_ev["lane_id"] == 0 else "【右路】"
             if sac_ev["is_self_destruct"]:
-                self.logs.append(f"🩸 舍身引爆！{lane_name}【{sac_ev['sac_name']}】引爆自身，同归于尽消灭敌方大将【{sac_ev['tgt_name']}】(战力:{sac_ev['tgt_dp']})！")
+                self.logs.append(f"舍身引爆：{lane_name}【{sac_ev['sac_name']}】自爆并与敌方【{sac_ev['tgt_name']}】(战力:{sac_ev['tgt_dp']})同归于尽。")
             else:
-                self.logs.append(f"🩸 献祭斩杀！{lane_name}牺牲己方单位【{sac_ev['sac_name']}】(战力:{sac_ev['sac_dp']})，精准抹杀敌方高危单位【{sac_ev['tgt_name']}】(战力:{sac_ev['tgt_dp']})！")
+                self.logs.append(f"献祭斩杀：{lane_name}牺牲【{sac_ev['sac_name']}】(战力:{sac_ev['sac_dp']})，消灭敌方【{sac_ev['tgt_name']}】(战力:{sac_ev['tgt_dp']})。")
 
-        # If score changed during clash, add a clash summary log
         cur_s0 = self.env.players[0].score
         cur_s1 = self.env.players[1].score
         if action == self.env.action_space_size - 1:
@@ -193,7 +190,7 @@ class GameSession:
             logits, val = self.model(state_t, mask_t)
             logits = logits.squeeze(0).clone()
 
-            # 阵营战术个性与防守感知注入 (Tactical Heuristics)
+            # 按阵营定位叠加轻量战术偏置，辅助网页对战 AI 展现风格差异
             opp_id = 1 - curr_p_id
             for hand_idx, card in enumerate(player.hand[:7]):
                 for pos_choice in range(4):
@@ -210,47 +207,37 @@ class GameSession:
 
                     bonus = 0.0
 
-                    # 1. 蓝色阵营 (蔚蓝 - 控制/防守/坚守) 专属防守觉醒
                     if faction == Faction.BLUE:
                         if card.card_type.name == "MINION":
                             has_fortify = any(t.startswith("FORTIFY_") for t in card.tags)
                             has_support = any(t.startswith("SUPPORT_ATK_") for t in card.tags)
 
-                            # 坚守词条：防守区战力有额外加成，优先驻防
                             if is_def and has_fortify:
                                 bonus += 2.2
                             if is_def and has_support:
                                 bonus += 1.8
 
-                            # 敌情感知：若该路敌军战力高于我方防御，优先立盾防守阻截
                             if is_def and opp_atk_dp > my_def_dp:
                                 deficit = opp_atk_dp - my_def_dp
                                 bonus += min(3.0, 1.2 + deficit * 0.5)
 
-                            # 杜绝空门：敌方在该路有冲锋威胁但我方防守区完全无人时，紧急驻守
                             if is_def and opp_atk_dp > 0 and len(my_defs) == 0:
                                 bonus += 2.5
 
-                            # 攻守平衡：如果该路我方防御已经很充裕，且自身有突袭能力，可尝试进攻
                             if not is_def and my_def_dp > opp_atk_dp and "RUSH" in card.tags:
                                 bonus += 1.0
                         elif card.card_type.name == "SPELL":
-                            # 防护法术优先加给受威胁战线
                             if card.def_spell_val > 0 and opp_atk_dp > my_def_dp:
                                 bonus += 1.8
 
-                    # 2. 绿色阵营 (翠绿 - 跳费/膨胀/中后期随从)
                     elif faction == Faction.GREEN:
                         if card.card_type.name == "SPELL":
-                            # 早期优先跳费充能
                             if any(t.startswith("RAMP_") or t.startswith("TEMP_MANA_") for t in card.tags) and player.max_mana < 6:
                                 bonus += 2.0
                         elif card.card_type.name == "MINION":
-                            # 敌方进攻且我方防御为空时，做基础防守阻挡
                             if is_def and opp_atk_dp > my_def_dp and len(my_defs) == 0:
                                 bonus += 1.5
 
-                    # 3. 红色阵营 (赤红 - 快攻/突袭/破甲冲锋)
                     elif faction == Faction.RED:
                         if card.card_type.name == "MINION":
                             if not is_def and "RUSH" in card.tags:

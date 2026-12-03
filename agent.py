@@ -3,7 +3,7 @@ import torch.nn as nn
 from torch.distributions.categorical import Categorical
 
 class CardNet(nn.Module):
-    """TCG Actor-Critic network over (3, 13, 20) game observation tensors."""
+    """基于 (3, 13, 20) 状态张量的 Actor-Critic 策略价值网络。"""
 
     def __init__(self, action_dim: int = 29, obs_shape=(3, 13, 20)):
         super().__init__()
@@ -45,7 +45,7 @@ def load_cardnet_compatible(
     device: torch.device,
     legacy_cols: int = 8,
 ) -> str:
-    """Load checkpoint into CardNet, expanding legacy (3, 13, 8) input weights when needed."""
+    """加载模型权重，若输入为旧版 (3, 13, 8) 权重则按列零填充扩展。"""
     state_dict = torch.load(ckpt_path, map_location=device, weights_only=True)
     target_state = model.state_dict()
     w_key = "shared_fc.0.weight"
@@ -93,7 +93,7 @@ def compute_zero_sum_gae(
     gamma: float = 0.99,
     gae_lambda: float = 0.95,
 ):
-    """Compute alternating-turn zero-sum GAE advantages and lambda-returns."""
+    """计算双人交替回合零和博弈的 GAE 优势与回报目标。"""
     n = len(rewards)
     v_ext = list(values) + [float(last_val)]
     advantages = []
@@ -126,5 +126,4 @@ def compute_zero_sum_gae(
     return advantages, returns
 
 
-# 兼容旧命名别名
 TCGActorCritic = CardNet

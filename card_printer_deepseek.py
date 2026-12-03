@@ -13,6 +13,8 @@ from sandbox import DuelEnv, Faction
 from agent import CardNet, load_cardnet_compatible
 from tcg_common import (
     LEGAL_TAG_PATTERNS,
+    OUTCLASSING_RULE_BODY,
+    DEFICIT_RULE_BODY,
     atomic_write_json,
     clean_json_response,
     enforce_temp_mana_cost,
@@ -85,25 +87,12 @@ def build_prompt(current_pool: dict, faction: str, count: int, theme: str) -> st
    - `RAMP_X`：战吼/施法永久增加 X 点法力上限。
    - `TEMP_MANA_X`：施法当回合获得 X 点临时法力。
    - `DISCARD_X`：负面补偿，使用时从手牌弃掉 X 张牌。
-5. **严禁恶性完爆（Anti-Strict-Outclassing Rule，绝对红线）**：
-   - 严禁出现同费用、同阵营下的绝对完爆关系！
-   - 绝不允许新卡在费用相同的情况下，身材、词条以及机制全方位碾压现有同阵营卡牌（例如同样 3 费，一张 3 DP 生 1/1 能攻能守，另一张 1 DP 生 1/1 且仅能进攻）；
-   - 同费卡牌之间必须有明确的属性权衡或功能差异（如高攻脆皮 vs 稳健肉盾、即时冲锋 vs 亡语后劲、单点突破 vs 横向多体），确保每张卡具有独特的战术生态位。
-6. **严禁极度亏模废牌（Anti-Deficit Rule，全费用通用绝对红线）**：
-   - 规则不限于高费，严禁在任何费用区间（无论是 1~4 费低中费，还是 5~8+ 费高费）设计出「身材/数值极度亏模且缺乏强力词条机制补偿」的垃圾废牌！
-   - 随从身材模型基准：
-     a. 纯白板随从（无任何词条）：必须严格遵守超模身材补偿基准线，底线为 DP >= 费用 + 1（例如 1费白板 >= 2 DP，2费白板 >= 3 DP，3费白板 >= 4 DP，4费白板 >= 5 DP，5费白板 >= 6 DP，6费白板 >= 7~8 DP，7费白板 >= 8~9 DP，8费白板 >= 9~10 DP）。绝对严禁设计出 1费1DP、2费2DP、3费3DP、4费4DP 甚至 7~8费5DP 这类没有任何词条还严重亏模的废卡！
-     b. 亏模随从（DP <= 费用）：必须携带足够强力或关键的战术词条（如 RUSH、FORTIFY、DEGRADE、BONUS_SCORE、DEATH_DRAW、SPAWN 等）作为亏模补偿。若 DP < 费用 - 1，其机制价值必须极其扎实，严禁低数值白板！
-   - 法术数值模型基准：
-     纯数值法术的总点数必须合理匹配费用（基础标准通常为 点数 >= 费用 * 1.5 到 2，如 1费直伤 2、2费直伤 3~4、3费护盾 5~6）。严禁出现 3 费仅提供 3 点护盾且无任何词条/跳费效果的极度亏模法术！
-   - **严禁“倒亏法力”与逻辑错乱的法力法术（绝对核心红线，违者直接判废）：**
-     - `TEMP_MANA_X` 为当前回合临时获得的法力水晶（打出当回合生效，如同炉石传说幸运币或激活）。
-     - **纯临时法力法术**（仅包含 `TEMP_MANA_X`，无直伤、无护盾、无抽牌）：其法力消耗 (cost) **必须严格小于获得的临时法力数值**！标准设计只能是 **0 费消耗获得 1~2 点临时法力**（用于前期抢节奏、打连携爆发）；
-     - **绝对严禁出现 `cost >= TEMP_MANA` 的反智倒亏设计**（例如：绝对严禁设计出「5 费法术仅提供 TEMP_MANA_2」、「2 费法术仅提供 TEMP_MANA_1」这种花更多费用换取更少临时法力、净亏费用还白白浪费手牌的荒谬智商税废卡）！
-     - 若一张法术的费用较高（如 2~5 费）且带有 `TEMP_MANA`，它必须作为高价值复合收益的返费润滑手段（例如：带有直伤打怪 `atk_spell_val`、强力护盾 `def_spell_val`，或者配合抽牌 `DRAW_2`），**绝不允许高费单挂一个 `TEMP_MANA` 却毫无其他任何正面效果**！
-7. **严禁重名（Unique-Naming Rule，绝对红线）**：
-   - 每张新卡的中文名称必须全环境独一无二！
-   - 严禁与已有卡池中任何卡牌重名，也严禁本次生成的卡牌之间重名！请起具有阵营特色的专属名字。
+5. **避免同费上位替代**：
+{OUTCLASSING_RULE_BODY}
+6. **避免低效亏模单卡**：
+{DEFICIT_RULE_BODY}
+7. **名称唯一**：
+   - 新卡中文名称不可与现有卡池重复，本批新卡之间也不可重名。
 
 ### 3. 当前参考卡池现状:
 {json.dumps(current_pool, indent=2, ensure_ascii=False)}

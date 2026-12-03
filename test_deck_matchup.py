@@ -80,9 +80,9 @@ def run_simulation(
     p1_f = f_map.get(p1_faction, Faction.BLUE)
 
     faction_tags = {
-        Faction.RED: "🔴 赤红",
-        Faction.BLUE: "🔵 蔚蓝",
-        Faction.GREEN: "🟢 翠绿",
+        Faction.RED: "[赤红]",
+        Faction.BLUE: "[蔚蓝]",
+        Faction.GREEN: "[翠绿]",
     }
     p0_tag = faction_tags.get(p0_f, "P0")
     p1_tag = faction_tags.get(p1_f, "P1")

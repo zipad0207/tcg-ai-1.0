@@ -131,7 +131,7 @@ def get_faction_candidates(pool_data: dict, faction: str) -> List[dict]:
     return candidates
 
 def _populate_probe_board(env: DuelEnv, opp_f: Faction, sample_idx: int) -> None:
-    """Populate realistic mid-game units on 2/3 of probes so spells and removal are tested."""
+    """在 2/3 探针样本中预置典型中盘单位，确保解场与护盾法术能被合法评估。"""
     if sample_idx % 3 == 0:
         return
     opp_pool = [c for c in env.card_database.values() if c.card_type == CardType.MINION and not c.is_token]
@@ -240,7 +240,7 @@ def evaluate_card_neural_utility(model: CardNet, device: torch.device, candidate
     avg_play_prob = float(np.mean(play_probs)) if play_probs else 0.0
     avg_v_gain = float(np.mean(value_gains)) if value_gains else -0.05
 
-    # Discount pure cantrip-less 0-cost temporary mana cards that burn a card slot for 1-turn mana.
+    # 纯 0 费临时法力牌净消耗手牌且无站场/过牌收益，适当压低先验分
     tags = candidate.get("tags", [])
     multi_turn_bonus = 0.0
     for t in tags:
@@ -346,7 +346,7 @@ def _swap_to_satisfy(
     score_fn,
     protect_rules: dict = None,
 ) -> int:
-    """Swap up to `need` cards matching `remove_filter` into cards matching `add_filter`."""
+    """将满足 remove_filter 的卡按评分由低到高替换为满足 add_filter 的候选卡。"""
     if need <= 0:
         return 0
 
@@ -407,7 +407,7 @@ def _repair_deck_curve(
     faction: str,
     neural_dict: dict = None,
 ) -> Dict[int, int]:
-    """Enforce archetype-aware zero-cost, ramp, early-play, and top-end curve invariants."""
+    """按阵营曲线规则修正 0 费上限、跳费、前期交互与高费终端下限。"""
     rules = FACTION_CURVE_RULES.get(faction, _DEFAULT_CURVE_RULE)
     fixed = dict(counts)
     n_dict = neural_dict or {}
@@ -476,7 +476,7 @@ def _is_valid_swap(
     rules: dict,
     cur_stats: dict,
 ) -> bool:
-    """Return True if swapping `step` copies of `w_cid` to `b_cid` preserves curve invariants."""
+    """检查将 step 张 w_cid 替换为 b_cid 后是否仍满足曲线约束。"""
     w_c = cand_by_id[w_cid]
     b_c = cand_by_id[b_cid]
     w_cost = w_c.get("cost", 0)
@@ -975,7 +975,7 @@ def export_introspection_report(decks_result: dict, output_path: str = "ppo_intr
             lines.append(f"| {c['id']} | **{c['name']}** | {c['cost']} | {c['card_type']} | {dp_str} | **{c['count']} 张** | {play_p} | {val_g} | {score_v} |")
         lines.append("\n")
 
-        lines.append("### 3. 法力曲线 (Mana Curve)\n")
+        lines.append("### 3. 法力曲线\n")
         lines.append("```text")
         for cost in range(0, 8):
             cnt = deck["mana_curve"].get(cost, 0)
@@ -993,7 +993,7 @@ def export_introspection_report(decks_result: dict, output_path: str = "ppo_intr
     print(f"PPO 选卡报告已导出至: {os.path.abspath(output_path)}")
 
 def main():
-    parser = argparse.ArgumentParser(description="PPO 强化学习智能体自主选卡构筑系统 (PPO Deckbuilder)")
+    parser = argparse.ArgumentParser(description="PPO 自博弈卡组构筑工具")
     parser.add_argument("--cards", type=str, default="cards_config.json", help="卡池配置文件路径")
     parser.add_argument("--model", type=str, default=None, help="PPO 模型权重路径")
     parser.add_argument("--stage", type=str, default="tuned", choices=["baseline", "tuned"], help="选用训练模型阶段")
@@ -1044,7 +1044,7 @@ def main():
                 torch.set_num_interop_threads(1)
             except RuntimeError:
                 pass
-        print("[算力控制] 已启用后台静默优先级 (Below-Normal) 并严格限制 2 线程，绝不抢占前台与桌面资源。")
+        print("[算力控制] 已启用后台优先级并限制 2 线程。")
 
     model_path = find_model_path(args.model, args.stage)
     print("=" * 85)

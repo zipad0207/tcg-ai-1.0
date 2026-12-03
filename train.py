@@ -13,13 +13,9 @@ import matplotlib.pyplot as plt
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-# 导入沙盒环境、阵营枚举与神经网络模型
 from sandbox import DuelEnv, Faction
 from agent import CardNet, compute_zero_sum_gae
 
-# ==========================================
-# 0. 实验阶段配置 (动态识别 baseline/tuned)
-# ==========================================
 parser = argparse.ArgumentParser(description="TCG PPO 自博弈训练流水线")
 parser.add_argument("--stage", type=str, default="tuned", 
                     help="设置当前训练阶段: baseline, tuned, deepseek 等")
@@ -32,9 +28,6 @@ parser.add_argument("--cards", type=str, default=None,
 args = parser.parse_args()
 STAGE = args.stage
 
-# ==========================================
-# 1. 运算设备与训练超参数
-# ==========================================
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 LR = 3e-4
@@ -50,14 +43,11 @@ BATCH_SIZE = 128
 UPDATE_EPOCHS = 4        
 TOTAL_EPISODES = args.episodes    
 
-# 动态保存路径：彻底防止数据覆盖
 MODEL_SAVE_PATH = f"card_ppo_model_{STAGE}.pth"
 METRICS_SAVE_PATH = f"training_metrics_{STAGE}.json"
 FIGURE_SAVE_PATH = f"figure_{STAGE}.png"
 
-# ==========================================
-# 2. 经验回放缓冲区 (Buffer)
-# ==========================================
+
 class RolloutBuffer:
     def __init__(self):
         self.clear()
@@ -67,9 +57,7 @@ class RolloutBuffer:
         self.log_probs, self.rewards, self.dones, self.values = [], [], [], []
         self.acting_players = []
 
-# ==========================================
-# 3. PPO 优化与更新器
-# ==========================================
+
 class PPOTrainer:
     def __init__(self, action_dim=29, obs_shape=DuelEnv.OBS_SHAPE):
         self.policy = CardNet(action_dim=action_dim, obs_shape=obs_shape).to(DEVICE)
@@ -117,7 +105,7 @@ class PPOTrainer:
 
         total_loss_accum = 0.0
         n_batches = 0
-        dataset_size = len(rewards)
+        dataset_size = len(self.buffer.rewards)
 
         for _ in range(UPDATE_EPOCHS):
             indices = np.random.permutation(dataset_size)
@@ -156,9 +144,6 @@ class PPOTrainer:
         self.buffer.clear()
         return total_loss_accum / max(1, n_batches)
 
-# ==========================================
-# 5. 图表生成函数
-# ==========================================
 def auto_generate_plot():
     print("\n正在生成对局结果图表...")
     plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS', 'sans-serif']
@@ -185,7 +170,6 @@ def auto_generate_plot():
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-    # 左子图
     bars = ax1.bar(["红方 (快攻/突破)", "蓝方 (防守/控制)"], [p0_winrate, p1_winrate], color=["#e74c3c", "#3498db"], width=0.45)
     ax1.axhline(50.0, color="#7f8c8d", linestyle="--", linewidth=1.5, label="50% 平衡线")
     ax1.set_ylim(0, 100)
@@ -197,7 +181,6 @@ def auto_generate_plot():
         ax1.annotate(f"{height:.1f}%", xy=(bar.get_x() + bar.get_width() / 2, height),
                      xytext=(0, 4), textcoords="offset points", ha='center', va='bottom', fontsize=10, fontweight="semibold")
 
-    # 右子图
     ax2.barh(card_names, play_counts, color="#2ecc71", height=0.65)
     ax2.set_xlabel("对局出牌频次", fontsize=11)
     ax2.set_title(bar_title, fontsize=12, pad=12, fontweight="bold")
@@ -208,9 +191,7 @@ def auto_generate_plot():
     plt.close(fig)
     print(f"图表已导出至: {FIGURE_SAVE_PATH}")
 
-# ==========================================
-# 6. 训练与指标统计主入口
-# ==========================================
+
 def main():
     if args.brawl:
         print("检测到 --brawl 标志，启动三大阵营自由混战训练模式。")
@@ -312,7 +293,6 @@ def main():
             torch.save(trainer.policy.state_dict(), MODEL_SAVE_PATH)
             save_metrics()
 
-    # 正常训练结束归档并出图
     torch.save(trainer.policy.state_dict(), MODEL_SAVE_PATH)
     save_metrics()
     print(f"\n训练结束，模型权重已保存至: {MODEL_SAVE_PATH}")

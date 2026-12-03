@@ -168,7 +168,7 @@ class PipelineRunner:
                     self.is_running = False
                     _sync_ui()
 
-                    # 确保后台生图无缝接力：流水线若提前达成平衡退出，Web 常驻服务会接管并继续在后台线程排队绘制剩余新卡
+                    # 流水线结束后若仍有未完成的新卡插图，交由 Web 后台队列继续绘制
                     if was_running and mode == "full_pack":
                         try:
                             from web_app.services.image_gen import art_queue
@@ -197,7 +197,7 @@ class PipelineRunner:
         self.is_running = False
         try:
             if sys.platform == "win32":
-                # Forcefully kill the entire process tree (including deck_builder_ppo and train_brawl child processes)
+                # Windows 下用 /T 强制终止子进程树（包含 deck_builder_ppo 与 train_brawl）
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, text=True)
             else:
                 self.process.terminate()
@@ -205,7 +205,7 @@ class PipelineRunner:
                 if self.process.poll() is None:
                     self.process.kill()
             
-            # Immediately sync latest data from disk after kill
+            # 终止后同步磁盘上的最新战报与卡组数据
             try:
                 if self.root_dir not in sys.path:
                     sys.path.insert(0, self.root_dir)

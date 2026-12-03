@@ -60,10 +60,8 @@ def plot_thesis_comparison(metrics_path, output_filename, is_tuned=False):
         fig_title = f"基准环境对局胜率分布 (Baseline, PPO {total_episodes}局)"
         bar_title = "Top 10 核心对局卡牌出场频次分布 (基准对照组)"
 
-    # 初始化画布
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-    # ================= 1. 左子图：胜率对比 =================
     bars = ax1.bar(
         ["红方 (快攻/突破)", "蓝方 (防守/控制)"], 
         [p0_winrate, p1_winrate], 
@@ -87,7 +85,6 @@ def plot_thesis_comparison(metrics_path, output_filename, is_tuned=False):
             ha='center', va='bottom', fontsize=10, fontweight="semibold"
         )
 
-    # ================= 2. 右子图：卡牌频次分布 =================
     ax2.barh(card_names, play_counts, color="#2ecc71", height=0.65)
     ax2.set_xlabel("对局出牌频次", fontsize=11)
     ax2.set_title(bar_title, fontsize=12, pad=12, fontweight="bold")

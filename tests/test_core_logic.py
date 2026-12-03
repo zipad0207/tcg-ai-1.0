@@ -58,14 +58,14 @@ class CoreLogicTests(unittest.TestCase):
             p0.mana = 10
             p0.max_mana = 10
 
-            # 1. Pure atk spell on empty board must not be playable
+            # 1. 空场时纯进攻法术不可打出
             thorn = env._clone_card(env.card_database[306])
             p0.hand = [thorn]
             mask = env.get_action_mask()
             self.assertEqual(mask[0], 0.0)
             self.assertEqual(mask[2], 0.0)
 
-            # 2. Pure atk spell targeting enemy attacker clears threat without scoring face
+            # 2. 对敌方进攻随从施放进攻法术应解场但不直接打脸得分
             enemy_card = env._clone_card(env.card_database[101])
             env.lanes[0].attackers.append(MinionInstance(card=enemy_card, current_dp=4, owner=1, ready_to_attack=True))
             mask = env.get_action_mask()
@@ -74,27 +74,27 @@ class CoreLogicTests(unittest.TestCase):
             self.assertEqual(len([u for u in env.lanes[0].attackers if u.owner == 1]), 0)
             self.assertEqual(p0.score, 0)
 
-            # 3. Sleeping attacker alone does not let pure atk spell fizzle
+            # 3. 仅有召唤失调进攻随从时不可空放纯进攻法术
             env.lanes[0].attackers.append(
                 MinionInstance(card=env._clone_card(env.card_database[101]), current_dp=4, owner=0, ready_to_attack=False)
             )
             p0.hand = [env._clone_card(env.card_database[306])]
             self.assertEqual(env.get_action_mask()[0], 0.0)
 
-            # 4. Defense shield spell is playable on empty lane and FORTIFY on spell adds shield
+            # 4. 空线允许释放护盾法术，且法术携带 FORTIFY 词条应叠加护盾
             p0.hand = [env._clone_card(env.card_database[321])]
             mask = env.get_action_mask()
             self.assertEqual(mask[1], 1.0)
             env.step(1)
             self.assertEqual(env.lane_def_shield[0, 0], 6)
 
-            # 5. Hand/board observation encodes spell values, ramp, and faction identity
+            # 5. 观测张量应编码法术数值、跳费词条与双方阵营 one-hot
             p0.hand = [env._clone_card(env.card_database[306]), env._clone_card(env.card_database[300])]
             obs_rich = env.get_observation()
-            self.assertEqual(obs_rich[0, 0, 10], 1.0)  # Green one-hot at col 10
-            self.assertEqual(obs_rich[0, 1, 8], 1.0)   # Opp Red one-hot at col 8
-            self.assertAlmostEqual(obs_rich[1, 0, 8], 0.7, places=5)  # atk_spell_val = 7
-            self.assertAlmostEqual(obs_rich[1, 1, 14], 1.0 / 3.0, places=5)  # RAMP_1
+            self.assertEqual(obs_rich[0, 0, 10], 1.0)
+            self.assertEqual(obs_rich[0, 1, 8], 1.0)
+            self.assertAlmostEqual(obs_rich[1, 0, 8], 0.7, places=5)
+            self.assertAlmostEqual(obs_rich[1, 1, 14], 1.0 / 3.0, places=5)
 
     def test_degrade_spell_reduces_enemy_defender_dp(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,8 +107,8 @@ class CoreLogicTests(unittest.TestCase):
             env.lanes[1].defenders.append(
                 MinionInstance(card=env._clone_card(env.card_database[101]), current_dp=4, owner=1, ready_to_attack=False)
             )
-            p0.hand = [env._clone_card(env.card_database[241])]  # cost 2, DEGRADE_2 + DRAW_1
-            env.step(2)  # card 0 -> lane 1 atk slot (DEGRADE_2 hits lane 1 defender)
+            p0.hand = [env._clone_card(env.card_database[241])]
+            env.step(2)
             rem_def = [u for u in env.lanes[1].defenders if u.owner == 1]
             self.assertEqual(len(rem_def), 1)
             self.assertEqual(rem_def[0].current_dp, 2)
@@ -135,7 +135,7 @@ class CoreLogicTests(unittest.TestCase):
             self.assertTrue(torch.allclose(l_old, l_new, atol=1e-5))
             self.assertTrue(torch.allclose(v_old, v_new, atol=1e-5))
 
-        # Turn boundary zero-sum GAE: P0 sets up board -> PASS -> P1 loses -10 on turn 2
+        # 跨回合零和 GAE：P0 铺场过回合后，P1 在下回合失分 -10 应反号归因给 P0
         adv, ret = compute_zero_sum_gae(
             rewards=[0.0, 0.0, -10.0],
             dones=[False, False, True],
@@ -148,7 +148,7 @@ class CoreLogicTests(unittest.TestCase):
         self.assertGreater(adv[1], 7.0)
         self.assertGreater(adv[0], 7.0)
 
-        # Rollout truncation across player switch must invert last_val
+        # Rollout 截断跨行动方切换时，bootstrap 估值须取反
         adv_t, _ = compute_zero_sum_gae(
             rewards=[0.0],
             dones=[False],
@@ -178,7 +178,7 @@ class CoreLogicTests(unittest.TestCase):
         ]
         by_id = {c["id"]: c for c in cands}
         prio = [917, 920, 312, 313, 320, 321, 330, 331, 340, 300, 308, 305]
-        # Broken deck stuffed with 6 zero-cost spells and 0 seven-cost finishers
+        # 塞满 6 张 0 费法术且缺少 7 费终端的畸形卡组应被曲线修复
         broken = {917: 3, 920: 3, 312: 3, 313: 3, 320: 3, 321: 3, 330: 3, 331: 3, 340: 3, 308: 3}
         repaired = dbp._repair_deck_curve(broken, by_id, prio, "Green")
         self.assertEqual(sum(repaired.values()), 30)
@@ -188,7 +188,7 @@ class CoreLogicTests(unittest.TestCase):
         self.assertGreaterEqual(stats["high7"], 2)
         self.assertGreaterEqual(stats["high6"], 4)
 
-        # Balancer includes active deck roster annotations when decks_data is provided
+        # 传入现役卡组配置时，平衡器提示词应注入现役 30 张标注
         class _FakeClient:
             class _Chat:
                 class _Completions:

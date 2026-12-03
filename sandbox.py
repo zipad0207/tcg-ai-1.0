@@ -221,7 +221,7 @@ class DuelEnv:
                     print(f"[*] 系统正在执行随机兜底装配...")
                     self.__class__._warned_invalid_decks.add(warn_key)
 
-        # 兜底装配：恢复纯随机抓取，不再按低费排序，防止造出极端快攻假想敌
+        # 无预设卡组时按阵营可用池随机抽满 30 张
         all_pool = [c for c in self.card_database.values() if self._is_card_allowed_for_faction(c, faction_code)]
         if not all_pool: return []
         
@@ -451,7 +451,7 @@ class DuelEnv:
                 elif s1 > s0:
                     self.winner = 1
                 else:
-                    self.winner = None  # 彻底消除平局偏心
+                    self.winner = None
             else:
                 self.winner = None
 
@@ -592,7 +592,7 @@ class DuelEnv:
                 if has_my_ready_atk:
                     self.lane_spell_atk[lane_id, player.player_id] += card.atk_spell_val
                 else:
-                    # Without a ready attacker this turn, deal spell damage directly to lane threats (no face score).
+                    # 无就绪攻击随从时，伤害法术直接清理同路敌方单位，不直接计分
                     self._apply_lane_reduction(
                         lane_id, opp_id, card.atk_spell_val, prefer_defenders=bool(my_atks)
                     )
