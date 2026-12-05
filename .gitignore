@@ -31,10 +31,23 @@ llm_config.json
 .vscode/
 pyrightconfig.json
 
-# Logs & local packaging scripts
+# Logs & local packaging/helper scripts
 *.log
 *.zip
 pack_v*.py
+auto_meta_balancer.py
+batch_regenerate.py
+stress_test_balancer.py
+run_stress_test.bat
+
+# Runtime state & generated caches
+balancer_tabu_list.json
+custom_deck.json
+custom_decks.json
+ui_export_data.json
+web_app/static/batch_progress.json
+figure_baseline.png
+figure_tuned.png
 
 # Generated expansion card artwork (keep git repo lightweight and code-focused)
 web_app/static/images/cards/14[8-9].*
