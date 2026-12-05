@@ -45,7 +45,7 @@ The system combines RL policy/deck evaluation with rule-checked LLM card adjustm
 | **Tuned** | `cards_config_tuned.json` | 48.7% (487/1000) | 51.3% (513/1000) | **1.3%** | 52.4 |
 
 <p align="center">
-  <img src="figure_comparison.png" alt="Two-faction baseline vs tuned comparison (labels in Chinese)" width="92%">
+  <img src="figure_comparison.png" alt="Two-faction baseline vs tuned comparison" width="92%">
 </p>
 
 ### 2. Three-Faction 241-Card Pool Frozen Evaluation (3,000 Episodes, `--eval-only`)
@@ -70,10 +70,8 @@ Evaluated under a balanced round-robin schedule (2,000 matches per faction, 800 
 Max pairwise deviation is **5.00%** (within the <= 8.0% target). Full deck-search logs are archived in [`ppo_introspection_report.md`](ppo_introspection_report.md).
 
 <p align="center">
-  <img src="figure_brawl_comparison.png" alt="Three-faction convergence R0 to R2 and pairwise matrix (labels in Chinese)" width="96%">
+  <img src="figure_brawl_comparison.png" alt="Three-faction convergence R0 to R2 and pairwise matrix" width="96%">
 </p>
-
-*(Note: Chart axis labels in the exported PNG figures are currently in Chinese.)*
 
 ---
 
