@@ -31,9 +31,10 @@ llm_config.json
 .vscode/
 pyrightconfig.json
 
-# Logs
+# Logs & local packaging scripts
 *.log
 *.zip
+pack_v*.py
 
 # Generated expansion card artwork (keep git repo lightweight and code-focused)
 web_app/static/images/cards/14[8-9].*
